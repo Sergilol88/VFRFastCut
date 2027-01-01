@@ -2,6 +2,11 @@
 
 All notable changes to VFR FastCut are documented here.
 
+## 0.5.3
+
+- Left/right arrows navigate to adjacent keyframes, with a one-second fallback before the map is ready.
+- Account for millisecond seek rounding and update bilingual help.
+
 ## 0.5.2
 
 ### Responsive import and visible keyframe cuts
