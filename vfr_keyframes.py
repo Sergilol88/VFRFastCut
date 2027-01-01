@@ -438,6 +438,23 @@ def scan_video_keyframes(
     return keyframes
 
 
+def adjacent_keyframe(
+    position: float, keyframes: list[float], direction: int,
+    tolerance: float = 0.000501,
+) -> Optional[float]:
+    """Find the next keyframe in the requested direction in a sorted map.
+
+    Half-millisecond tolerance accounts for Qt's rounded millisecond position.
+    """
+    if direction > 0:
+        index = bisect.bisect_right(keyframes, position + tolerance)
+    elif direction < 0:
+        index = bisect.bisect_left(keyframes, position - tolerance) - 1
+    else:
+        return None
+    return keyframes[index] if 0 <= index < len(keyframes) else None
+
+
 def snap_cut_to_keyframe(
     position: float, keyframes: list[float], duration: float,
 ) -> Optional[float]:
