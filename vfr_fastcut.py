@@ -28,6 +28,7 @@ from vfr_keyframes import (
     resolve_preview_playback_position,
     snap_ranges_to_keyframes,
     snap_cut_to_keyframe,
+    adjacent_keyframe,
 )
 
 # Qt Multimedia hardware texture conversion can produce corrupted/green preview
@@ -63,7 +64,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "VFR FastCut"
-APP_VERSION = "0.5.2"
+APP_VERSION = "0.5.3"
 
 SUPPORTED_VIDEO_SUFFIXES = frozenset({
     ".mp4",
@@ -594,7 +595,7 @@ HELP_HTML = {
 <ul>
   <li><b>Play / Pause [Space]</b>: plays the edited result: deleted gaps are skipped using the same effective keyframe boundaries as lossless export. Manual seeking can still inspect deleted source frames while paused.</li>
   <li><b>Mute [M]</b>: mute preview audio.</li>
-  <li><b>← / →</b>: seek by one second.</li>
+  <li><b>← / →</b>: seek to the previous / next keyframe (one second until the keyframe map is ready).</li>
   <li><b>Q / E</b>: previous / next cut. Falls back to the start / end of the video.</li>
   <li>Click or drag the <b>upper time ruler</b> to seek / scrub.</li>
   <li>Click the <b>lower timeline track</b> to select a segment without moving the playhead.</li>
@@ -644,7 +645,7 @@ HELP_HTML = {
 <tr><td><b>Ctrl+Y</b></td><td>Redo</td></tr>
 <tr><td><b>Q</b></td><td>Previous cut</td></tr>
 <tr><td><b>E</b></td><td>Next cut</td></tr>
-<tr><td><b>← / →</b></td><td>Seek ±1 second</td></tr>
+<tr><td><b>← / →</b></td><td>Previous / next keyframe</td></tr>
 <tr><td><b>F1</b></td><td>Open this help</td></tr>
 </table>
 """,
@@ -665,7 +666,7 @@ HELP_HTML = {
 <ul>
   <li><b>Play / Pause [Space]</b>: воспроизводит будущий результат монтажа: удалённые участки пропускаются по тем же эффективным keyframe-границам, что и lossless export. На паузе ручной seek по удалённым кадрам остаётся доступен.</li>
   <li><b>Mute [M]</b>: выключить звук preview.</li>
-  <li><b>← / →</b>: переход на 1 секунду назад / вперёд.</li>
+  <li><b>← / →</b>: переход к предыдущему / следующему ключевому кадру (до готовности карты — на 1 секунду).</li>
   <li><b>Q / E</b>: предыдущий / следующий разрез. Если разреза нет, выполняется переход к началу / концу видео.</li>
   <li>Щёлкните или перетащите указатель по <b>верхней шкале времени</b>, чтобы выполнить seek / scrub.</li>
   <li>Щёлкните по <b>нижнему таймлайну</b>, чтобы выбрать фрагмент, не меняя позицию воспроизведения.</li>
@@ -715,7 +716,7 @@ HELP_HTML = {
 <tr><td><b>Ctrl+Y</b></td><td>Redo</td></tr>
 <tr><td><b>Q</b></td><td>Предыдущий разрез</td></tr>
 <tr><td><b>E</b></td><td>Следующий разрез</td></tr>
-<tr><td><b>← / →</b></td><td>Seek ±1 секунда</td></tr>
+<tr><td><b>← / →</b></td><td>Предыдущий / следующий ключевой кадр</td></tr>
 <tr><td><b>F1</b></td><td>Открыть эту справку</td></tr>
 </table>
 """,
@@ -4698,16 +4699,14 @@ class MainWindow(QMainWindow):
         self.act_seek_left = QAction(self)
         self.act_seek_left.setShortcut(QKeySequence(Qt.Key.Key_Left))
         self.act_seek_left.triggered.connect(
-            lambda: self.seek_seconds_smooth(max(0.0, self.current_seconds() - 1.0))
+            lambda: self.seek_adjacent_keyframe(-1)
         )
         self.addAction(self.act_seek_left)
 
         self.act_seek_right = QAction(self)
         self.act_seek_right.setShortcut(QKeySequence(Qt.Key.Key_Right))
         self.act_seek_right.triggered.connect(
-            lambda: self.seek_seconds_smooth(
-                min(self.duration, self.current_seconds() + 1.0)
-            )
+            lambda: self.seek_adjacent_keyframe(1)
         )
         self.addAction(self.act_seek_right)
 
@@ -5315,6 +5314,15 @@ class MainWindow(QMainWindow):
         )
         return max(0.0, self.duration - margin)
 
+    def seek_adjacent_keyframe(self, direction: int):
+        position = self.current_seconds()
+        if not self.keyframes:
+            self.seek_seconds_smooth(position + direction)
+            return
+        target = adjacent_keyframe(position, self.keyframes, direction)
+        if target is not None and target <= self._safe_preview_end():
+            self.seek_seconds_smooth(target)
+
     def seek_seconds_smooth(self, seconds: float):
         if self.duration <= 0:
             return
@@ -5349,7 +5357,7 @@ class MainWindow(QMainWindow):
         )
         self._set_play_button_playing(self._resume_after_seek)
 
-        target_ms = int(seconds * 1000)
+        target_ms = round(seconds * 1000)
         self.player.setPosition(target_ms)
         self._sync_preview_mix_transport(
             force_seek=True,

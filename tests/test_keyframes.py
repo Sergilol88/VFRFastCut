@@ -12,8 +12,28 @@ from vfr_keyframes import (
     snap_range_to_keyframes,
     snap_ranges_to_keyframes,
     snap_cut_to_keyframe,
+    adjacent_keyframe,
     scan_video_keyframes,
 )
+
+
+class KeyframeNavigationTests(unittest.TestCase):
+    def test_between_frames_and_exact_frames(self):
+        frames = [0.0, 1.5, 4.0, 9.0]
+        self.assertEqual(adjacent_keyframe(2, frames, -1), 1.5)
+        self.assertEqual(adjacent_keyframe(2, frames, 1), 4.0)
+        self.assertEqual(adjacent_keyframe(4, frames, -1), 1.5)
+        self.assertEqual(adjacent_keyframe(4, frames, 1), 9.0)
+
+    def test_rounded_player_position(self):
+        frames = [0.0, 1.2344, 3.4567, 5.0]
+        self.assertEqual(adjacent_keyframe(1.234, frames, 1), 3.4567)
+        self.assertEqual(adjacent_keyframe(3.457, frames, -1), 1.2344)
+
+    def test_edges_and_empty_map(self):
+        self.assertIsNone(adjacent_keyframe(0, [0, 2], -1))
+        self.assertIsNone(adjacent_keyframe(2, [0, 2], 1))
+        self.assertIsNone(adjacent_keyframe(0, [], 1))
 
 
 class KeyframeSnapTests(unittest.TestCase):
