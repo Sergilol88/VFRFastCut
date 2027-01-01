@@ -64,7 +64,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "VFR FastCut"
-APP_VERSION = "0.5.2"
+APP_VERSION = "0.5.3"
 
 SUPPORTED_VIDEO_SUFFIXES = frozenset({
     ".mp4",
